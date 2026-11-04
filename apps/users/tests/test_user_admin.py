@@ -202,25 +202,44 @@ class RegularUserWriteTests(UserAdminTestCase):
                 target.refresh_from_db()
                 self.assertEqual(target.email, original_email)
 
+    def test_regular_user_cannot_change_their_own_email_here(self):
+        self.login(self.regular)
+
+        response = self.patch_user(self.regular, {'email': 'new@example.com'})
+
+        # The only way to change your own email is /user_profile/.
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.regular.refresh_from_db()
+        self.assertEqual(self.regular.email, 'regular@example.com')
+
 
 class StaffWriteTests(UserAdminTestCase):
     def setUp(self):
         super().setUp()
         self.login(self.staff)
 
-    def test_can_edit_a_regular_user(self):
+    def test_cannot_change_a_regular_users_email(self):
+        # CHANGED: was test_can_edit_a_regular_user.
+        # REMOVED: email was expected to become 'new@example.com'.
+        # ADDED: email stays 'regular@example.com'. UserSerializer.email is read-only,
+        # so DRF drops it and still returns 200.
         response = self.patch_user(self.regular, {'email': 'new@example.com'})
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['email'], 'regular@example.com')
         self.regular.refresh_from_db()
-        self.assertEqual(self.regular.email, 'new@example.com')
+        self.assertEqual(self.regular.email, 'regular@example.com')
 
-    def test_can_edit_themselves(self):
+    def test_cannot_change_their_own_email(self):
+        # CHANGED: was test_can_edit_themselves.
+        # REMOVED: staff email was expected to become 'newstaff@example.com'.
+        # ADDED: their own email is read-only on this endpoint too.
         response = self.patch_user(self.staff, {'email': 'newstaff@example.com'})
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['email'], 'staff@example.com')
         self.staff.refresh_from_db()
-        self.assertEqual(self.staff.email, 'newstaff@example.com')
+        self.assertEqual(self.staff.email, 'staff@example.com')
 
     def test_can_delete_a_regular_user(self):
         response = self.client.delete(detail_url(self.regular))
@@ -259,16 +278,22 @@ class SuperuserWriteTests(UserAdminTestCase):
         super().setUp()
         self.login(self.superuser)
 
-    def test_can_edit_staff_and_regular_users(self):
+    def test_cannot_change_email_of_staff_or_regular_users(self):
+        # CHANGED: was test_can_edit_staff_and_regular_users.
+        # REMOVED: superuser was expected to set email to changed_<pk>@example.com.
+        # ADDED: email stays the original value. Read-only applies to superusers too.
         for target in (self.staff2, self.regular):
             with self.subTest(target=target.username):
-                new_email = f'changed_{target.pk}@example.com'
+                original_email = target.email
 
-                response = self.patch_user(target, {'email': new_email})
+                response = self.patch_user(
+                    target, {'email': f'changed_{target.pk}@example.com'}
+                )
 
                 self.assertEqual(response.status_code, status.HTTP_200_OK)
+                self.assertEqual(response.data['email'], original_email)
                 target.refresh_from_db()
-                self.assertEqual(target.email, new_email)
+                self.assertEqual(target.email, original_email)
 
     def test_can_delete_a_staff_account(self):
         response = self.client.delete(detail_url(self.staff2))
@@ -278,6 +303,13 @@ class SuperuserWriteTests(UserAdminTestCase):
 
 
 class EmailAndUsernameTests(UserAdminTestCase):
+    """username and email are both read-only on UserSerializer.
+
+    CHANGED: this class used to prove that staff MAY change email
+    (invalid rejected, duplicate rejected, a free address saved).
+    That is no longer the endpoint's job. Email changes belong on the profile endpoint.
+    """
+
     def setUp(self):
         super().setUp()
         self.login(self.staff)
@@ -290,35 +322,50 @@ class EmailAndUsernameTests(UserAdminTestCase):
         self.regular.refresh_from_db()
         self.assertEqual(self.regular.username, 'regular_01')
 
-    def test_invalid_email_is_rejected(self):
+    def test_email_change_is_ignored(self):
+        # ADDED: replaces test_email_can_be_changed_to_a_free_one.
+        # REMOVED: assertion that email becomes 'free@example.com'.
+        response = self.patch_user(self.regular, {'email': 'free@example.com'})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['email'], 'regular@example.com')
+        self.regular.refresh_from_db()
+        self.assertEqual(self.regular.email, 'regular@example.com')
+
+    def test_invalid_email_is_ignored(self):
+        # CHANGED: was test_invalid_email_is_rejected.
+        # REMOVED: status 400 and assertIn('email', response.data).
+        # ADDED: 200, and the stored email is untouched. Read-only fields are
+        # dropped before validation, so a bad value is not a validation error here.
         for email in ('not-an-email', 'alice@', '@example.com', ''):
             with self.subTest(email=email):
                 response = self.patch_user(self.regular, {'email': email})
 
-                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-                self.assertIn('email', response.data)
+                self.assertEqual(response.status_code, status.HTTP_200_OK)
+                self.regular.refresh_from_db()
+                self.assertEqual(self.regular.email, 'regular@example.com')
 
-    def test_email_of_another_user_is_rejected_ignoring_case(self):
+    def test_another_users_email_is_ignored(self):
+        # CHANGED: was test_email_of_another_user_is_rejected_ignoring_case.
+        # REMOVED: status 400 for other@example.com and its case variants.
+        # ADDED: those values are ignored. Case-insensitive uniqueness still belongs
+        # on signup and profile, not on this viewset.
         for email in ('other@example.com', 'Other@Example.com', 'OTHER@EXAMPLE.COM'):
             with self.subTest(email=email):
                 response = self.patch_user(self.regular, {'email': email})
 
-                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-                self.assertIn('email', response.data)
+                self.assertEqual(response.status_code, status.HTTP_200_OK)
                 self.regular.refresh_from_db()
                 self.assertEqual(self.regular.email, 'regular@example.com')
 
-    def test_keeping_the_own_email_is_allowed(self):
+    def test_sending_the_current_email_changes_nothing(self):
+        # CHANGED: renamed from test_keeping_the_own_email_is_allowed.
+        # Behavior is the same (200), but it is a no-op now, not an allowed edit.
         response = self.patch_user(self.regular, {'email': 'regular@example.com'})
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-
-    def test_email_can_be_changed_to_a_free_one(self):
-        response = self.patch_user(self.regular, {'email': 'free@example.com'})
-
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.regular.refresh_from_db()
-        self.assertEqual(self.regular.email, 'free@example.com')
+        self.assertEqual(self.regular.email, 'regular@example.com')
 
 
 class SuperuserImpliesStaffTests(UserAdminTestCase):
@@ -376,19 +423,24 @@ class SuperuserImpliesStaffTests(UserAdminTestCase):
         self.assertEqual(self.flags(self.superuser2), (True, False))
 
     def test_other_changes_do_not_touch_the_flags(self):
+        # CHANGED: the email in this payload is no longer a real edit.
+        # ADDED: assert the stored email did not change.
+        # Flags assertion is unchanged.
         cases = (
-            (self.regular, (False, False)),
-            (self.staff2, (True, False)),
-            (self.superuser2, (True, True)),
+            (self.regular, (False, False), 'regular@example.com'),
+            (self.staff2, (True, False), 'staff2@example.com'),
+            (self.superuser2, (True, True), 'super2@example.com'),
         )
-        for target, expected in cases:
+        for target, expected_flags, original_email in cases:
             with self.subTest(target=target.username):
                 response = self.patch_user(
                     target, {'email': f'changed_{target.pk}@example.com'}
                 )
 
                 self.assertEqual(response.status_code, status.HTTP_200_OK)
-                self.assertEqual(self.flags(target), expected)
+                self.assertEqual(self.flags(target), expected_flags)
+                target.refresh_from_db()
+                self.assertEqual(target.email, original_email)
 
 
 class LastSuperuserTests(UserAdminTestCase):
@@ -428,6 +480,10 @@ class LastSuperuserTests(UserAdminTestCase):
         self.assertEqual(edited.status_code, status.HTTP_200_OK)
         self.assertEqual(unchanged.status_code, status.HTTP_200_OK)
         self.assertEqual(self.flags(self.superuser), (True, True))
+        # ADDED: email is read-only, so this "edit" must not stick.
+        # REMOVED: nothing asserted the new email was saved; do not add that.
+        self.superuser.refresh_from_db()
+        self.assertEqual(self.superuser.email, 'super@example.com')
 
     def test_with_two_superusers_one_can_be_demoted(self):
         second = make_superuser('super_02', 'super2@example.com')

@@ -76,17 +76,7 @@ class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ['id', 'username', 'email', 'is_staff', 'is_superuser']
-        # Like the profile endpoint: a username is never changed after signup.
-        read_only_fields = ['username']
-
-    def validate_email(self, value):
-        # Same case-insensitive rule as signup and profile.
-        qs = User.objects.filter(email__iexact=value)
-        if self.instance is not None:
-            qs = qs.exclude(pk=self.instance.pk)
-        if qs.exists():
-            raise serializers.ValidationError("This email is already in use.")
-        return value
+        read_only_fields = ['username', 'email']
 
     def validate(self, attrs):
         requester = self.context['request'].user

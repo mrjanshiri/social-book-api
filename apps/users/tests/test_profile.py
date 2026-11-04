@@ -285,6 +285,19 @@ class ProfileEmailTests(ProfileTestCase):
         self.assertEqual(self.reload().email, 'new@example.com')
 
 
+    def test_changing_own_email_does_not_touch_another_user(self):
+        other = make_user(username='bob_02', email='bob@example.com')
+
+        response = self.client.patch(
+            PROFILE_URL, {'email': 'new@example.com'}, format='json'
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(self.reload().email, 'new@example.com')
+        other.refresh_from_db()
+        self.assertEqual(other.email, 'bob@example.com')
+
+
 class ProfilePictureTests(ProfileTestCase):
     def setUp(self):
         super().setUp()

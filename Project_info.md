@@ -36,3 +36,27 @@ apps/
 - External book data via Open Library API (later)
 - Activity Feed and Community are postponed
 - Focus on clean architecture and good commit history for portfolio
+
+
+## Signals: one deliberate exception
+
+The project does not use Django signals anywhere except
+`apps/reviews/signals.py`. Derived fields normally live in the model's own
+`save()` (for example `Shelf.finished_at`).
+
+Reviews are the exception because `Book.average_rating` depends on rows in
+another table. Deleting a user (or a book, or using `queryset.delete()`)
+removes reviews without ever calling `Review.delete()`, so a `save()`/`delete()`
+override would leave stale averages. `post_save` / `post_delete` fire on all of
+those paths.
+
+The calculation itself stays in catalog (`Book.update_average_rating`); the
+signal only decides *when* to call it.
+
+Known limit: `QuerySet.update()`, `bulk_create()` and `bulk_update()` on
+`Review` do not fire signals. If any of them is ever used, call
+`book.update_average_rating()` afterwards.
+
+Rule for new code: do not add signals for new features. Use `save()` unless a
+field depends on rows in another table that can disappear without `delete()`
+being called.

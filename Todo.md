@@ -149,8 +149,8 @@
   - Also fixed in `apps/catalog/views.py` along the way: `most_reviewed` restored,
     duplicate `most_wishlisted` (old `wishlistitems` copy won) removed,
     `BOOK_QUERYSET` prefetches `reviews__user` (N+1).
-  - [ ] Record the signals exception in `Project_info.md`.
-- [x] `apps/users`: a superuser must imply staff. `UserSerializer.validate` now forces
+  - [x] Record the signals exception in `Project_info.md`.
+  - [x] `apps/users`: a superuser must imply staff. `UserSerializer.validate` now forces
   `is_staff=True` whenever the resulting account is a superuser, so the inconsistent
   combination can no longer be created through the API.
   (Existing accounts were repaired once with
@@ -170,19 +170,31 @@
   - `apps/core/permissions.py`: staff can now `GET` any account's detail (the list
     already showed everyone); `PATCH`/`DELETE` on a superuser or another staff account
     is still 403.
+- [x] `apps/users`: `email` and `username` are read-only on `UserSerializer` (`/users/`).
+  Nobody, including staff and superuser, changes an email there. A user changes only
+  their own email on `/user_profile/`, and that write does not touch other accounts.
 - [ ] Add `drf-spectacular` for API docs
 - [ ] Write basic tests for users + catalog + reviews + library
-  (all four `tests.py` files were still the Django stub. Do library first — it has
-  the most rules and zero coverage. For reviews cover: duplicate review, owner-only edit,
-  and that deleting a user resets the book's `average_rating`.)
-  - users: `apps/users/tests/` is now a package (stub `tests.py` removed).
-    [x] `test_signup.py`. [ ] `test_profile.py` (read, PUT/PATCH rules, `username`
-    immutable, email rules, picture upload/replace/clear, a ~4 MB upload).
-    [ ] `test_user_admin.py` (list/detail visibility, staff view vs write on other staff,
-    last superuser, each branch of the superuser-implies-staff rule).
+  users is done. Next is library, then reviews, then catalog.
+  The old "do library first" note was written when all four apps were still stubs;
+  users was written first anyway. Library is still next because it has the most rules
+  and still no tests.
+  - [x] users: `apps/users/tests/` is a package (stub `tests.py` removed).
+    [x] `test_signup.py`
+    [x] `test_profile.py` (read, PUT/PATCH rules, `username` immutable, email rules
+    including that changing your own email does not change someone else's, picture
+    upload/replace/clear, a ~4 MB upload)
+    [x] `test_user_admin.py` (list/detail visibility, staff view vs write on other staff,
+    last superuser, each branch of the superuser-implies-staff rule, and that `email`
+    on `/users/` is ignored even for staff and superuser)
     Decided not to add `test_auth` (SimpleJWT's own code), `test_serializers` or
     `test_utils` (covered through `test_user_admin`).
-  - [ ] catalog, reviews, library
+  - [ ] library — next. Cover guest read of a public shelf, `note` hidden from
+    non-owners, owner-only write (staff included), duplicate book, invalid `?status=`,
+    and `book.id` present in the response.
+  - [ ] reviews — after library. Cover duplicate review, owner-only edit, and that
+    deleting a user resets the book's `average_rating`.
+  - [ ] catalog — after reviews.
 
 ## Phase 2.5 — User Book Contributions (design only; the "coming soon" message is the only piece built)
 - [ ] Regular (non-staff) users should be able to add a book by ISBN only —

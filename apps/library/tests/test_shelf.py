@@ -520,14 +520,13 @@ class ShelfWriteTests(ShelfTestCase):
             .first()
         )
 
-    def assert_alices_items_untouched(self, label=''):
-        self.assertEqual(self.snapshot(self.public_item), self.public_before, label)
-        self.assertEqual(self.snapshot(self.private_item), self.private_before, label)
+
+    def alices_items(self):
+        return self.snapshot(self.public_item), self.snapshot(self.private_item)
 
     def assert_write_blocked(self):
         """Whoever is logged in right now must not be able to touch Alice's items."""
-        self.public_before = self.snapshot(self.public_item)
-        self.private_before = self.snapshot(self.private_item)
+        before = self.alices_items()
         cases = [
             # (case, book, query params, expected status)
             # Without ?user= the lookup runs in the caller's own shelf: no match.
@@ -545,7 +544,7 @@ class ShelfWriteTests(ShelfTestCase):
                     response = self.send(method, book, {'note': 'hacked'}, **params)
 
                     self.assertEqual(response.status_code, expected)
-                    self.assert_alices_items_untouched()
+                    self.assertEqual(self.alices_items(), before)
 
     # --- the owner --------------------------------------------------------
 
@@ -665,15 +664,14 @@ class ShelfWriteTests(ShelfTestCase):
                 self.assert_write_blocked()
 
     def test_anonymous_cannot_patch_or_delete(self):
-        self.public_before = self.snapshot(self.public_item)
-        self.private_before = self.snapshot(self.private_item)
+        before = self.alices_items()
         for method in ('patch', 'delete'):
             for params in ({}, {'user': self.alice.id}):
                 with self.subTest(method=method, params=params):
                     response = self.send(method, self.public_book, {'note': 'x'}, **params)
 
                     self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
-                    self.assert_alices_items_untouched()
+                    self.assertEqual(self.alices_items(), before)
 
     def test_patch_changes_only_own_item_when_book_is_shared(self):
         bobs_item = make_shelf(self.bob, self.public_book, note='bob note')

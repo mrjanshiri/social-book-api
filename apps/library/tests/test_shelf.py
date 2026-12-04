@@ -3,11 +3,13 @@ from unittest import mock
 from urllib.parse import urlencode
 
 from django.contrib.auth import get_user_model
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from apps.catalog.models import Author, Book
+from apps.catalog.models import Author, Book, Category, Publisher
 from apps.library.models import Shelf
 from apps.library.serializers import ShelfSerializer
 
@@ -227,6 +229,8 @@ class ShelfVisibilityTests(ShelfTestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(self.book_ids(response), [self.public_book.id])
+        # The total must not count the private item either.
+        self.assertEqual(response.data['count'], 1)
 
     def test_anonymous_detail_without_user_param_gets_400(self):
         response = self.client.get(detail_url(self.public_book))
@@ -244,6 +248,7 @@ class ShelfVisibilityTests(ShelfTestCase):
         self.assertCountEqual(
             self.book_ids(response), [self.public_book.id, self.private_book.id]
         )
+        self.assertEqual(response.data['count'], 2)
 
     def test_owner_sees_private_items_with_own_user_param_too(self):
         self.login(self.alice)
@@ -287,6 +292,7 @@ class ShelfVisibilityTests(ShelfTestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(self.book_ids(response), [self.public_book.id])
+        self.assertEqual(response.data['count'], 1)
 
     def test_detail_of_other_users_item_needs_user_param(self):
         self.login(self.bob)
@@ -327,6 +333,7 @@ class ShelfVisibilityTests(ShelfTestCase):
                 response = self.list_shelf(user=self.alice.id)
 
                 self.assertEqual(self.book_ids(response), [self.public_book.id])
+                self.assertEqual(response.data['count'], 1)
 
     def test_staff_without_param_sees_only_own_shelf(self):
         staff_book = make_book('Staff Book')
@@ -366,6 +373,14 @@ class ShelfVisibilityTests(ShelfTestCase):
                 self.login(viewer)
 
                 self.assert_note_hidden_everywhere(label)
+
+    def test_note_hidden_when_serializer_has_no_request(self):
+        # Every API call hands the serializer its request, so the tests above
+        # never reach this path. Code that builds the serializer by hand might
+        # not: with nobody to compare against, the note must stay hidden.
+        data = ShelfSerializer(self.public_item).data
+
+        self.assertNotIn('note', data)
 
     # --- response shape ---------------------------------------------------
 
@@ -410,6 +425,7 @@ class ShelfVisibilityTests(ShelfTestCase):
         )
 
         self.assertEqual(self.book_ids(response), [self.public_book.id])
+        self.assertEqual(response.data['count'], 1)
 
     def test_invalid_status_filter_returns_400(self):
         self.login(self.alice)
@@ -419,6 +435,37 @@ class ShelfVisibilityTests(ShelfTestCase):
 
                 self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
                 self.assertIn('status', response.data)
+
+    # --- number of queries ------------------------------------------------
+
+    def test_list_query_count_does_not_grow_with_item_count(self):
+        # Each item shows its book, author, publisher and categories. Without
+        # select_related/prefetch_related every extra item would add queries.
+        publisher = Publisher.objects.create(name='Penguin')
+        category = Category.objects.create(name='Sci-Fi')
+
+        def add_items(count):
+            for number in range(count):
+                book = make_book(f'Extra Book {number}')
+                book.publisher = publisher
+                book.save()
+                book.categories.add(category)
+                make_shelf(self.alice, book)
+
+        def count_queries():
+            with CaptureQueriesContext(connection) as queries:
+                response = self.list_shelf(user=self.alice.id)
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            return len(queries), len(response.data['results'])
+
+        add_items(1)
+        few_queries, few_items = count_queries()
+        add_items(3)
+        many_queries, many_items = count_queries()
+
+        # Guard: the second page really did show more items than the first.
+        self.assertGreater(many_items, few_items)
+        self.assertEqual(many_queries, few_queries)
 
     # --- ?user= filter ----------------------------------------------------
 

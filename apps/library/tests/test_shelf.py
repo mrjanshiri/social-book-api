@@ -43,6 +43,10 @@ def make_shelf(user, book, **extra):
     return Shelf.objects.create(user=user, book=book, **extra)
 
 
+def detail_url(book):
+    return f'{SHELF_URL}{book.id}/'
+
+
 class ShelfCreateTests(APITestCase):
     """A logged-in user ("alice_01") adding books to her own shelf."""
 
@@ -173,14 +177,11 @@ class ShelfCreateTests(APITestCase):
         self.assertEqual(Shelf.objects.count(), 1)
 
 
-def detail_url(book):
-    return f'{SHELF_URL}{book.id}/'
-
-
-class ShelfVisibilityTests(APITestCase):
+class ShelfTestCase(APITestCase):
     """
-    Alice owns one public and one private item. Everyone else (a guest, a
-    regular user, staff, a superuser) tries to look at her shelf.
+    Shared starting point: Alice owns one public and one private item
+    (both with a note). Bob, a staff user and a superuser are the "others".
+    Nobody is logged in until a test calls login().
     """
 
     def setUp(self):
@@ -199,6 +200,13 @@ class ShelfVisibilityTests(APITestCase):
 
     def login(self, user):
         self.client.force_authenticate(user=user)
+
+
+class ShelfVisibilityTests(ShelfTestCase):
+    """
+    Everyone else (a guest, a regular user, staff, a superuser) tries to
+    look at Alice's shelf.
+    """
 
     def list_shelf(self, **params):
         return self.client.get(SHELF_URL, params)
@@ -432,28 +440,11 @@ class ShelfVisibilityTests(APITestCase):
         self.assertEqual(response.data['results'], [])
 
 
-class ShelfWriteTests(APITestCase):
+class ShelfWriteTests(ShelfTestCase):
     """
-    Changing and deleting shelf items. Alice owns a public and a private
-    item; everyone else tries to touch them.
+    Changing and deleting shelf items. Alice's owner-only rules are checked
+    against everyone else trying to touch them.
     """
-
-    def setUp(self):
-        self.alice = make_user('alice_01')
-        self.bob = make_user('bob_02')
-        self.staff = make_user('staff_03', is_staff=True)
-        self.superuser = make_user('root_04', is_staff=True, is_superuser=True)
-        self.public_book = make_book('Public Book')
-        self.private_book = make_book('Private Book')
-        self.public_item = make_shelf(
-            self.alice, self.public_book, note='alice public note'
-        )
-        self.private_item = make_shelf(
-            self.alice, self.private_book, note='alice private note', is_private=True
-        )
-
-    def login(self, user):
-        self.client.force_authenticate(user=user)
 
     def send(self, method, book, data=None, **params):
         url = detail_url(book)

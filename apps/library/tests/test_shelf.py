@@ -590,6 +590,16 @@ class ShelfWriteTests(ShelfTestCase):
 
                 self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
+    def test_ids_that_cannot_exist_in_the_url_are_404(self):
+        self.login(self.alice)
+
+        for bad_id in ('abc', '0', str(10 ** 20)):
+            for method in ('get', 'patch', 'delete'):
+                with self.subTest(book_id=bad_id, method=method):
+                    response = getattr(self.client, method)(f'{SHELF_URL}{bad_id}/')
+
+                    self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
     def test_making_item_private_hides_it_from_others(self):
         self.login(self.alice)
         self.send('patch', self.public_book, {'is_private': True})

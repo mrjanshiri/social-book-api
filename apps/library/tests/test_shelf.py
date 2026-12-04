@@ -1,5 +1,6 @@
 import itertools
 from unittest import mock
+from urllib.parse import urlencode
 
 from django.contrib.auth import get_user_model
 from django.utils import timezone
@@ -429,3 +430,285 @@ class ShelfVisibilityTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['results'], [])
+
+
+class ShelfWriteTests(APITestCase):
+    """
+    Changing and deleting shelf items. Alice owns a public and a private
+    item; everyone else tries to touch them.
+    """
+
+    def setUp(self):
+        self.alice = make_user('alice_01')
+        self.bob = make_user('bob_02')
+        self.staff = make_user('staff_03', is_staff=True)
+        self.superuser = make_user('root_04', is_staff=True, is_superuser=True)
+        self.public_book = make_book('Public Book')
+        self.private_book = make_book('Private Book')
+        self.public_item = make_shelf(
+            self.alice, self.public_book, note='alice public note'
+        )
+        self.private_item = make_shelf(
+            self.alice, self.private_book, note='alice private note', is_private=True
+        )
+
+    def login(self, user):
+        self.client.force_authenticate(user=user)
+
+    def send(self, method, book, data=None, **params):
+        url = detail_url(book)
+        if params:
+            url += '?' + urlencode(params)
+        if method == 'delete':
+            return self.client.delete(url)
+        return getattr(self.client, method)(url, data or {}, format='json')
+
+    def snapshot(self, item):
+        # Everything a write could change; None once the row is gone.
+        return (
+            Shelf.objects.filter(pk=item.pk)
+            .values_list('user_id', 'book_id', 'note', 'status', 'is_private', 'finished_at')
+            .first()
+        )
+
+    def assert_alices_items_untouched(self, label=''):
+        self.assertEqual(self.snapshot(self.public_item), self.public_before, label)
+        self.assertEqual(self.snapshot(self.private_item), self.private_before, label)
+
+    def assert_write_blocked(self):
+        """Whoever is logged in right now must not be able to touch Alice's items."""
+        self.public_before = self.snapshot(self.public_item)
+        self.private_before = self.snapshot(self.private_item)
+        cases = [
+            # (case, book, query params, expected status)
+            # Without ?user= the lookup runs in the caller's own shelf: no match.
+            ('no ?user=', self.public_book, {}, status.HTTP_404_NOT_FOUND),
+            # With ?user= the public item is found, then permission refuses.
+            ('?user= on public item', self.public_book,
+             {'user': self.alice.id}, status.HTTP_403_FORBIDDEN),
+            # A private item is never found, so its existence isn't revealed.
+            ('?user= on private item', self.private_book,
+             {'user': self.alice.id}, status.HTTP_404_NOT_FOUND),
+        ]
+        for method in ('patch', 'delete'):
+            for case, book, params, expected in cases:
+                with self.subTest(method=method, case=case):
+                    response = self.send(method, book, {'note': 'hacked'}, **params)
+
+                    self.assertEqual(response.status_code, expected)
+                    self.assert_alices_items_untouched()
+
+    # --- the owner --------------------------------------------------------
+
+    def test_owner_can_patch_note_status_and_privacy(self):
+        self.login(self.alice)
+
+        response = self.send(
+            'patch', self.public_book,
+            {'note': 'changed', 'status': Shelf.STATUS_READING, 'is_private': True},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['note'], 'changed')
+        self.public_item.refresh_from_db()
+        self.assertEqual(self.public_item.note, 'changed')
+        self.assertEqual(self.public_item.status, Shelf.STATUS_READING)
+        self.assertTrue(self.public_item.is_private)
+
+    def test_owner_can_patch_with_own_user_param_too(self):
+        self.login(self.alice)
+
+        response = self.send('patch', self.public_book, {'note': 'x'}, user=self.alice.id)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    def test_owner_can_delete_item(self):
+        self.login(self.alice)
+
+        response = self.send('delete', self.public_book)
+
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(Shelf.objects.filter(pk=self.public_item.pk).exists())
+        # The book itself is not touched.
+        self.assertTrue(Book.objects.filter(pk=self.public_book.pk).exists())
+
+    def test_patch_or_delete_of_book_not_on_shelf_is_404(self):
+        stranger_book = make_book('Not On Shelf')
+        self.login(self.alice)
+        for method in ('patch', 'delete'):
+            with self.subTest(method=method):
+                response = self.send(method, stranger_book, {'note': 'x'})
+
+                self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_making_item_private_hides_it_from_others(self):
+        self.login(self.alice)
+        self.send('patch', self.public_book, {'is_private': True})
+        self.login(self.bob)
+
+        response = self.client.get(SHELF_URL, {'user': self.alice.id})
+
+        self.assertEqual(response.data['results'], [])
+
+    def test_making_item_public_shows_it_to_others(self):
+        self.login(self.alice)
+        self.send('patch', self.private_book, {'is_private': False})
+        self.login(self.bob)
+
+        response = self.client.get(SHELF_URL, {'user': self.alice.id})
+
+        self.assertCountEqual(
+            [item['book']['id'] for item in response.data['results']],
+            [self.public_book.id, self.private_book.id],
+        )
+
+    # --- other people's items --------------------------------------------
+
+    def test_other_user_cannot_patch_or_delete(self):
+        self.login(self.bob)
+
+        self.assert_write_blocked()
+
+    def test_staff_and_superuser_cannot_patch_or_delete_either(self):
+        for label, viewer in (('staff', self.staff), ('superuser', self.superuser)):
+            with self.subTest(viewer=label):
+                self.login(viewer)
+
+                self.assert_write_blocked()
+
+    def test_anonymous_cannot_patch_or_delete(self):
+        self.public_before = self.snapshot(self.public_item)
+        self.private_before = self.snapshot(self.private_item)
+        for method in ('patch', 'delete'):
+            for params in ({}, {'user': self.alice.id}):
+                with self.subTest(method=method, params=params):
+                    response = self.send(method, self.public_book, {'note': 'x'}, **params)
+
+                    self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+                    self.assert_alices_items_untouched()
+
+    def test_patch_changes_only_own_item_when_book_is_shared(self):
+        bobs_item = make_shelf(self.bob, self.public_book, note='bob note')
+        self.login(self.alice)
+
+        self.send('patch', self.public_book, {'note': 'alice edit'})
+
+        bobs_item.refresh_from_db()
+        self.assertEqual(bobs_item.note, 'bob note')
+
+    def test_delete_removes_only_own_item_when_book_is_shared(self):
+        bobs_item = make_shelf(self.bob, self.public_book)
+        self.login(self.alice)
+
+        self.send('delete', self.public_book)
+
+        self.assertTrue(Shelf.objects.filter(pk=bobs_item.pk).exists())
+        self.assertFalse(Shelf.objects.filter(pk=self.public_item.pk).exists())
+
+    # --- fields that can't be changed ------------------------------------
+
+    def test_changing_book_id_is_rejected(self):
+        other_book = make_book('Another Book')
+        self.login(self.alice)
+
+        response = self.send('patch', self.public_book, {'book_id': other_book.id})
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('book_id', response.data)
+        self.public_item.refresh_from_db()
+        self.assertEqual(self.public_item.book, self.public_book)
+
+    def test_user_field_in_patch_is_ignored(self):
+        self.login(self.alice)
+
+        response = self.send('patch', self.public_book, {'user': self.bob.id, 'note': 'x'})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.public_item.refresh_from_db()
+        self.assertEqual(self.public_item.user, self.alice)
+
+    def test_invalid_status_in_patch_is_rejected(self):
+        self.login(self.alice)
+
+        response = self.send('patch', self.public_book, {'status': 'bogus'})
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('status', response.data)
+        self.public_item.refresh_from_db()
+        self.assertEqual(self.public_item.status, Shelf.STATUS_TO_READ)
+
+    def test_put_is_not_allowed(self):
+        self.login(self.alice)
+        before = self.snapshot(self.public_item)
+
+        response = self.send(
+            'put', self.public_book,
+            {'book_id': self.public_book.id, 'note': 'replaced', 'status': 'reading'},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        self.assertEqual(self.snapshot(self.public_item), before)
+
+    # --- finished_at ------------------------------------------------------
+
+    def test_setting_status_to_finished_sets_finished_at(self):
+        self.login(self.alice)
+        before = timezone.now()
+
+        response = self.send('patch', self.public_book, {'status': Shelf.STATUS_FINISHED})
+
+        after = timezone.now()
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.public_item.refresh_from_db()
+        self.assertTrue(before <= self.public_item.finished_at <= after)
+        self.assertIsNotNone(response.data['finished_at'])
+
+    def test_leaving_finished_clears_finished_at(self):
+        item = make_shelf(self.alice, make_book('Done'), status=Shelf.STATUS_FINISHED)
+        self.assertIsNotNone(item.finished_at)
+        self.login(self.alice)
+
+        response = self.send('patch', item.book, {'status': Shelf.STATUS_READING})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        item.refresh_from_db()
+        self.assertIsNone(item.finished_at)
+        self.assertIsNone(response.data['finished_at'])
+
+    def test_finished_at_kept_when_other_fields_change(self):
+        item = make_shelf(self.alice, make_book('Done'), status=Shelf.STATUS_FINISHED)
+        original = item.finished_at
+        self.login(self.alice)
+
+        self.send('patch', item.book, {'note': 'great ending'})
+
+        item.refresh_from_db()
+        self.assertEqual(item.finished_at, original)
+
+    def test_sending_finished_again_keeps_original_finished_at(self):
+        item = make_shelf(self.alice, make_book('Done'), status=Shelf.STATUS_FINISHED)
+        original = item.finished_at
+        self.login(self.alice)
+
+        self.send('patch', item.book, {'status': Shelf.STATUS_FINISHED})
+
+        item.refresh_from_db()
+        self.assertEqual(item.finished_at, original)
+
+    def test_finished_at_in_body_is_ignored(self):
+        self.login(self.alice)
+        before = timezone.now()
+
+        # Not finished: a client-supplied date must not stick.
+        self.send('patch', self.public_book, {'finished_at': '2000-01-01T00:00:00Z'})
+        self.public_item.refresh_from_db()
+        self.assertIsNone(self.public_item.finished_at)
+
+        # Finishing in the same request: the server's time wins.
+        self.send(
+            'patch', self.public_book,
+            {'status': Shelf.STATUS_FINISHED, 'finished_at': '2000-01-01T00:00:00Z'},
+        )
+        after = timezone.now()
+        self.public_item.refresh_from_db()
+        self.assertTrue(before <= self.public_item.finished_at <= after)

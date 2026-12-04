@@ -179,6 +179,17 @@ class ShelfCreateTests(APITestCase):
         self.assertEqual(Shelf.objects.count(), 1)
 
 
+    def test_item_can_be_created_private(self):
+        response = self.add(is_private=True)
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(Shelf.objects.get().is_private)
+        # Another user must not see it.
+        self.client.force_authenticate(user=make_user('bob_02'))
+        listing = self.client.get(SHELF_URL, {'user': self.user.id})
+        self.assertEqual(listing.data['results'], [])
+
+
 class ShelfTestCase(APITestCase):
     """
     Shared starting point: Alice owns one public and one private item
@@ -600,6 +611,35 @@ class ShelfWriteTests(ShelfTestCase):
             [self.public_book.id, self.private_book.id],
         )
 
+
+    def test_note_can_be_cleared_with_empty_string(self):
+        self.login(self.alice)
+
+        response = self.send('patch', self.public_book, {'note': ''})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.public_item.refresh_from_db()
+        self.assertEqual(self.public_item.note, '')
+
+    def test_note_null_is_rejected(self):
+        # note is blank=True without null=True, so null is not a valid value.
+        self.login(self.alice)
+
+        response = self.send('patch', self.public_book, {'note': None})
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('note', response.data)
+
+    def test_overlong_note_is_rejected(self):
+        self.login(self.alice)
+
+        response = self.send('patch', self.public_book, {'note': 'x' * 226})
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('note', response.data)
+
+
+
     # --- other people's items --------------------------------------------
 
     def test_other_user_cannot_patch_or_delete(self):
@@ -655,6 +695,19 @@ class ShelfWriteTests(ShelfTestCase):
         self.assertIn('book_id', response.data)
         self.public_item.refresh_from_db()
         self.assertEqual(self.public_item.book, self.public_book)
+
+    def test_resending_the_same_book_id_is_allowed(self):
+        self.login(self.alice)
+
+        response = self.send(
+            'patch', self.public_book,
+            {'book_id': self.public_book.id, 'note': 'same book'},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.public_item.refresh_from_db()
+        self.assertEqual(self.public_item.book, self.public_book)
+        self.assertEqual(self.public_item.note, 'same book')
 
     def test_user_field_in_patch_is_ignored(self):
         self.login(self.alice)

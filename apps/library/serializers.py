@@ -36,8 +36,13 @@ class ShelfSerializer(serializers.ModelSerializer):
         return attrs
 
     def update(self, instance, validated_data):
-        if 'book' in validated_data:
-            raise serializers.ValidationError({"book_id": "book_id cannot be changed after creation."})
+        # book_id only matters at creation. Resending the current one is
+        # harmless; pointing the item at another book is not allowed.
+        book = validated_data.pop('book', None)
+        if book is not None and book.pk != instance.book_id:
+            raise serializers.ValidationError(
+                {"book_id": "book_id cannot be changed after creation."}
+            )
         return super().update(instance, validated_data)
 
     def to_representation(self, instance):

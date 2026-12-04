@@ -50,6 +50,9 @@
 - `Account.delete()` removes the profile picture, but `queryset.delete()` (e.g. the admin
   "Delete selected" action) does not call it, so those pictures stay on disk. No API path
   does a bulk delete today.
+- Shelf ordering is `added_at` (oldest first). With `PAGE_SIZE=5` a newly added book lands
+  on the last page. Decide whether `-added_at` (newest first) fits better; it needs a
+  migration and a small test. Not decided yet, so nothing tests the order today.
 
 ## Phase 1 — Database Migration
 - [ ] Add PostgreSQL (psycopg2-binary), update DATABASES in prod/dev settings
@@ -175,10 +178,10 @@
   their own email on `/user_profile/`, and that write does not touch other accounts.
 - [ ] Add `drf-spectacular` for API docs
 - [ ] Write basic tests for users + catalog + reviews + library
-  users is done. Next is library, then reviews, then catalog.
-  The old "do library first" note was written when all four apps were still stubs;
-  users was written first anyway. Library is still next because it has the most rules
-  and still no tests.
+  users and library are done. Next is reviews, then catalog.
+  (The old "do library first" note was written when all four apps were still stubs;
+  users was written first anyway, and library came right after because it has the
+  most rules.)
   - [x] users: `apps/users/tests/` is a package (stub `tests.py` removed).
     [x] `test_signup.py`
     [x] `test_profile.py` (read, PUT/PATCH rules, `username` immutable, email rules
@@ -189,11 +192,26 @@
     on `/users/` is ignored even for staff and superuser)
     Decided not to add `test_auth` (SimpleJWT's own code), `test_serializers` or
     `test_utils` (covered through `test_user_admin`).
-  - [ ] library — next. Cover guest read of a public shelf, `note` hidden from
-    non-owners, owner-only write (staff included), duplicate book, invalid `?status=`,
-    and `book.id` present in the response.
-  - [ ] reviews — after library. Cover duplicate review, owner-only edit, and that
-    deleting a user resets the book's `average_rating`.
+  - [x] library: `apps/library/tests/test_shelf.py`, one file because there is one
+    endpoint (58 tests, shared fixture `ShelfTestCase`).
+    [x] `ShelfCreateTests` (add, duplicate book, the concurrent `IntegrityError` path,
+    read-only fields ignored, `finished_at` on create)
+    [x] `ShelfVisibilityTests` (guest / other user / staff / superuser views, private
+    items hidden from everyone but the owner, `note` hidden from everyone but the owner
+    including staff, `?status=` and `?user=` validation, nested `book.id`, pagination
+    `count` never counts private items, query count stays flat as items grow, `note`
+    stays hidden when the serializer has no request)
+    [x] `ShelfWriteTests` (owner-only PATCH/DELETE, the 404 vs 403 cases for other
+    users / staff / superuser, guest gets 401, a shared book only changes the caller's
+    own item, `book_id` immutable, PUT disabled, `finished_at` rules)
+    Decided not to add: a real concurrent-request test (needs `TransactionTestCase` and
+    Postgres, revisit after Phase 1), `?page=` edge cases (DRF's own code) and a separate
+    `test_serializers` file. Deleting a book that is on a shelf (`ProtectedError`, 409)
+    is tested with catalog, through `DELETE /books/<id>/`.
+  - [ ] reviews — next. Cover public reads and the `?book=` / `?user=` filters, create
+    with `book_id`, duplicate review, owner-only edit, owner-or-staff delete, `book_id`
+    immutable, PUT disabled, and that create / edit / delete (including deleting a
+    user) refresh the book's `average_rating`.
   - [ ] catalog — after reviews.
 
 ## Phase 2.5 — User Book Contributions (design only; the "coming soon" message is the only piece built)

@@ -43,8 +43,7 @@ class Book(models.Model):
             self.average_rating = sum([r.rating for r in reviews]) / reviews.count()
         else:
             self.average_rating = 0.0
-        self.save()
-
+        self.save(update_fields=['average_rating'])
 
 
 

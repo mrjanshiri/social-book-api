@@ -27,10 +27,9 @@ class ReviewSerializer(serializers.ModelSerializer):
                     {'book_id': 'You have already reviewed this book.'}
                 )
         return attrs
-
+    
     def update(self, instance, validated_data):
-        book = validated_data.pop('book', None)
-        if book is not None and book.pk != instance.book_id:
+        if 'book' in validated_data:
             raise serializers.ValidationError(
                 {'book_id': 'book_id cannot be changed after creation.'}
             )

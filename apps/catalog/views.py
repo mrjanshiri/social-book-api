@@ -29,7 +29,7 @@ class BookViewSet(viewsets.ModelViewSet):
     def most_reviewed(self, request):
         books = BOOK_QUERYSET.annotate(
             num_reviews=Count('reviews')
-        ).order_by('-num_reviews')[:10]
+        ).order_by('-num_reviews', '-id')[:10]
         serializer = self.get_serializer(books, many=True)
         return Response(serializer.data)
 
@@ -37,13 +37,13 @@ class BookViewSet(viewsets.ModelViewSet):
     def most_wishlisted(self, request):
         books = BOOK_QUERYSET.annotate(
             num_wishlisted=Count('shelf_items')
-        ).order_by('-num_wishlisted')[:10]
+        ).order_by('-num_wishlisted', '-id')[:10]
         serializer = self.get_serializer(books, many=True)
         return Response(serializer.data)
 
     @action(detail=False, methods=['get'], url_path='top-rated')
     def top_rated(self, request):
-        books = BOOK_QUERYSET.order_by('-average_rating')[:10]
+        books = BOOK_QUERYSET.order_by('-average_rating', '-id')[:10]
         serializer = self.get_serializer(books, many=True)
         return Response(serializer.data)
 

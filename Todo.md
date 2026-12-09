@@ -41,9 +41,11 @@
 - `BookSerializer` embeds every review of every book in `GET /books/` (unbounded). Replace
   with `reviews_count`; full reviews stay on `GET /reviews/?book=<id>`. Then
   `reviews__user` in `BOOK_QUERYSET` is no longer needed.
-- `Book.update_average_rating` loads all reviews in Python and does a full `save()`.
-  `aggregate(Avg('rating'))` + `save(update_fields=['average_rating'])` would be cheaper.
-  Low priority.
+- `Book.update_average_rating` loads all reviews in Python. `aggregate(Avg('rating'))`
+  would be cheaper. Low priority. (It already saves with `update_fields=['average_rating']`,
+  so it no longer overwrites other columns of a stale book.)
+- `most-wishlisted` counts every shelf entry, private ones included. Only a number is
+  exposed, never who, so it was left as is. Revisit if private shelves should not count.
 - Username/email uniqueness is case-insensitive only at the serializer level. The DB
   constraint is still case-sensitive, so two perfectly simultaneous signups could slip
   through. A `UniqueConstraint` on `Lower('email')` would close it (needs a migration).
@@ -114,6 +116,19 @@
     - Removed unused imports: `MinValueValidator`/`MaxValueValidator`/`Account` in
       `models.py`, `render`/`Avg`/`get_object_or_404` in `views.py` — all leftovers
       from before `Review`/`Wishlist` were extracted into their own apps
+  - Found again while preparing the catalog tests (the `PROTECT` and ISBN items above
+    had not fully landed):
+    - `Book.author` was still `CASCADE` in the model and migrations, so deleting an author
+      silently deleted all their books (and reviews), and a book on a shelf made it a 500.
+      Now `PROTECT` (migration `0008_alter_book_author`), and `AuthorViewSet.destroy`
+      returns 409 with a clear message, like `BookViewSet`.
+    - ISBN normalization ran after the field validators, so an ISBN-10 of a book that
+      already exists as ISBN-13 passed the unique check and then crashed with a 500
+      (`IntegrityError`), and a hyphenated ISBN-13 was rejected by `max_length=13`.
+      `BookSerializer.isbn` is now an `ISBNField` that normalizes first; the unique
+      check runs on the stored ISBN-13.
+    - `most-reviewed`, `most-wishlisted` and `top-rated` ordered only by their count or
+      rating, so ties came back in an undefined order. They now tie-break on `-id`.
 - [x] Remove leftover `print()` statements, replace with logging where needed
   (none left anywhere in the project as of today — mostly found in `apps/catalog`)
 - [x] `apps/library`: rename Wishlist → Shelf (reading status: to-read / reading / finished)
@@ -223,9 +238,16 @@
     `Book.average_rating`, the last review resets it to 0, rejected requests leave it
     alone). The signals are tested through the API, not by calling them directly.
     Mutation-checked: each rule's tests fail when the rule is broken.
-  - [ ] catalog — next. Include `DELETE /books/<id>/` on a book that is on a shelf
-    (`ProtectedError`, 409), the `Book` permissions and `added_by`, and the author /
-    publisher / category read-only rules for regular users.
+  - [ ] catalog — next. One file per endpoint: `test_book.py`, `test_author.py`,
+    `test_publisher.py`, `test_category.py` (`normalize_isbn` is covered through the book
+    endpoint, no separate `test_utils`).
+    `test_book.py` classes: `BookReadTests` (list, detail, filters, query count),
+    `BookCreateTests` (staff create, ISBN forms and duplicates, validation, regular user
+    403 with the "coming soon" message, guest 401, `added_by`), `BookWriteTests` (PATCH,
+    PUT staff-only, clearing categories/publisher, DELETE staff-only, 409 for a book on a
+    shelf) and `BookStatsTests` (the three stats endpoints: order, tie-break, cap of 10).
+    The author / publisher / category files check read for everyone, write for staff only,
+    and author delete: 204 without books, 409 with books.
 
 ## Phase 2.5 — User Book Contributions (design only; the "coming soon" message is the only piece built)
 - [ ] Regular (non-staff) users should be able to add a book by ISBN only —
@@ -238,6 +260,10 @@
   1-ب: only the original adder can edit their own book; staff/superuser can
   always edit any book; delete stays staff/superuser-only, even for the adder.
   The ISBN-correction flow itself is not built.)
+  When the ISBN-lookup endpoint exists, restrict the adder's `PATCH` to the `isbn` field
+  (403 with a message for anything else) and test it then. Today the adder path is
+  unreachable because regular users cannot `POST`, so the catalog tests do not pin which
+  fields the adder may send.
 - [x] Until the ISBN-lookup endpoint exists, regular users attempting
   `POST /books/` get an informative message
   (`IsBookOwnerOrAdminOrReadOnly`: "Adding books by regular users will be

@@ -178,7 +178,7 @@
   their own email on `/user_profile/`, and that write does not touch other accounts.
 - [ ] Add `drf-spectacular` for API docs
 - [ ] Write basic tests for users + catalog + reviews + library
-  users and library are done. Next is reviews, then catalog.
+  users, library and reviews are done. Next is catalog.
   (The old "do library first" note was written when all four apps were still stubs;
   users was written first anyway, and library came right after because it has the
   most rules.)
@@ -208,11 +208,24 @@
     Postgres, revisit after Phase 1), `?page=` edge cases (DRF's own code) and a separate
     `test_serializers` file. Deleting a book that is on a shelf (`ProtectedError`, 409)
     is tested with catalog, through `DELETE /books/<id>/`.
-  - [ ] reviews — next. Cover public reads and the `?book=` / `?user=` filters, create
-    with `book_id`, duplicate review, owner-only edit, owner-or-staff delete, `book_id`
-    immutable, PUT disabled, and that create / edit / delete (including deleting a
-    user) refresh the book's `average_rating`.
-  - [ ] catalog — after reviews.
+  - [x] reviews: `apps/reviews/tests/test_review.py`, one file because there is one
+    endpoint (60 tests, shared fixture `ReviewTestCase`).
+    [x] `ReviewCreateTests` (create with `book_id`, `user` always from the request, server
+    fields ignored, rating and `book_id` validation, duplicate review, the concurrent
+    `IntegrityError` path)
+    [x] `ReviewReadTests` (guests and everyone see every review, response shape, newest
+    first with the `id` tie-break, `?book=` / `?user=` / `?rating=` filters and their
+    invalid values, query count stays flat as reviews grow)
+    [x] `ReviewWriteTests` (owner-only PATCH, owner-or-staff DELETE, strangers get 403
+    not 404 because reviews are not scoped to the caller, guest gets 401, any `book_id`
+    in a PATCH is rejected, PUT disabled)
+    [x] `BookRatingTests` (create / edit / delete / staff delete / deleting a user refresh
+    `Book.average_rating`, the last review resets it to 0, rejected requests leave it
+    alone). The signals are tested through the API, not by calling them directly.
+    Mutation-checked: each rule's tests fail when the rule is broken.
+  - [ ] catalog — next. Include `DELETE /books/<id>/` on a book that is on a shelf
+    (`ProtectedError`, 409), the `Book` permissions and `added_by`, and the author /
+    publisher / category read-only rules for regular users.
 
 ## Phase 2.5 — User Book Contributions (design only; the "coming soon" message is the only piece built)
 - [ ] Regular (non-staff) users should be able to add a book by ISBN only —

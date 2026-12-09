@@ -62,6 +62,15 @@ class AuthorViewSet(viewsets.ModelViewSet):
     queryset = Author.objects.prefetch_related('books')
     serializer_class = AuthorSerializer
 
+    def destroy(self, request, *args, **kwargs):
+        try:
+            return super().destroy(request, *args, **kwargs)
+        except ProtectedError:
+            return Response(
+                {"detail": "This author cannot be deleted because they still have books."},
+                status=status.HTTP_409_CONFLICT
+            )
+
     @action(detail=True, methods=['get'], url_path='books')
     def list_books(self, request, pk=None):
         author = self.get_object()

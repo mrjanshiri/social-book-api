@@ -2,7 +2,22 @@ from rest_framework import serializers
 from .models import Author, Publisher, Category, Book
 from .utils import normalize_isbn
 from apps.reviews.serializers import ReviewSerializer
+from rest_framework.validators import UniqueValidator
 
+
+class ISBNField(serializers.CharField):
+    """
+    Normalizes the ISBN to a hyphen-free ISBN-13 *before* the field's
+    validators run, so max_length and uniqueness are checked against the
+    stored form, not against what the client typed.
+    """
+
+    def to_internal_value(self, data):
+        value = super().to_internal_value(data)
+        try:
+            return normalize_isbn(value)
+        except ValueError as e:
+            raise serializers.ValidationError(str(e))
 
 class AuthorSerializer(serializers.ModelSerializer):
     books = serializers.StringRelatedField(many=True, read_only=True)
@@ -33,6 +48,16 @@ class BookSerializer(serializers.ModelSerializer):
     reviews = ReviewSerializer(many=True, read_only=True) 
     added_by = serializers.StringRelatedField(read_only=True)
 
+    isbn = ISBNField(
+        max_length=13,
+        validators=[
+            UniqueValidator(
+                queryset=Book.objects.all(),
+                message='A book with this ISBN already exists.',
+            )
+        ],
+    )
+
     author_id = serializers.PrimaryKeyRelatedField(
         queryset=Author.objects.all(),
         source='author',
@@ -62,11 +87,6 @@ class BookSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['average_rating', 'author', 'publisher', 'categories', 'reviews', 'added_by']
 
-    def validate_isbn(self, value):
-        try:
-            return normalize_isbn(value)
-        except ValueError as e:
-            raise serializers.ValidationError(str(e))
 
     def create(self, validated_data):
         author_obj = validated_data.pop('author') 

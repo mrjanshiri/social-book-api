@@ -6,6 +6,9 @@ class Author(models.Model):
     bio = models.TextField(blank=True)
     birth_date = models.DateField(null=True, blank=True)
 
+    class Meta:
+        ordering = ['name', 'id']
+
     def __str__(self):
         return self.name
 
@@ -13,11 +16,17 @@ class Publisher(models.Model):
     name = models.CharField(max_length=100)
     address = models.CharField(max_length=255, blank=True)
 
+    class Meta:
+        ordering = ['name', 'id']
+
     def __str__(self):
         return self.name
 
 class Category(models.Model):
     name = models.CharField(max_length=100, unique=True)
+
+    class Meta:
+        ordering = ['name', 'id']
 
     def __str__(self):
         return self.name
@@ -33,6 +42,9 @@ class Book(models.Model):
     description = models.TextField(blank=True)
     average_rating = models.FloatField(default=0.0)
     added_by = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.SET_NULL,null=True,blank=True,related_name='added_books',)
+
+    class Meta:
+        ordering = ['title', 'id']
 
     def __str__(self):
         return self.title

@@ -292,3 +292,13 @@ class BookReadTests(BookTestCase):
         # Guard: the second run really did return more books.
         self.assertGreater(many_items, few_items)
         self.assertEqual(many_queries, few_queries)
+
+    def test_books_are_listed_alphabetically(self):
+        response = self.client.get(BOOKS_URL)
+
+        titles = [item['title'] for item in response.data['results']]
+        self.assertEqual(
+            titles,
+            ['A Wizard of Earthsea', 'Dune', 'Dune Messiah',
+             'The Left Hand of Darkness'],
+        )

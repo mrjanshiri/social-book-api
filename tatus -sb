@@ -1,0 +1,160 @@
+[1mdiff --git a/apps/catalog/tests/test_author.py b/apps/catalog/tests/test_author.py[m
+[1mnew file mode 100644[m
+[1mindex 0000000..642870a[m
+[1m--- /dev/null[m
+[1m+++ b/apps/catalog/tests/test_author.py[m
+[36m@@ -0,0 +1,341 @@[m
+[32m+[m[32mfrom django.db import connection[m
+[32m+[m[32mfrom django.test.utils import CaptureQueriesContext[m
+[32m+[m[32mfrom rest_framework import status[m
+[32m+[m[32mfrom rest_framework.test import APITestCase[m
+[32m+[m
+[32m+[m[32mfrom apps.catalog.models import Author, Book[m
+[32m+[m[32mfrom apps.library.models import Shelf[m
+[32m+[m
+[32m+[m[32mfrom .test_book import make_book, make_user[m
+[32m+[m
+[32m+[m[32m# Assumes backend/urls.py mounts apps.catalog.urls under api/.[m
+[32m+[m[32mAUTHORS_URL = '/api/authors/'[m
+[32m+[m[32mAUTHOR_FIELDS = {'id', 'name', 'bio', 'birth_date', 'books'}[m
+[32m+[m
+[32m+[m
+[32m+[m[32mdef detail_url(author):[m
+[32m+[m[32m    return f'{AUTHORS_URL}{author.id}/'[m
+[32m+[m
+[32m+[m
+[32m+[m[32mdef books_url(author):[m
+[32m+[m[32m    return f'{AUTHORS_URL}{author.id}/books/'[m
+[32m+[m
+[32m+[m
+[32m+[m[32mclass AuthorTestCase(APITestCase):[m
+[32m+[m[32m    """[m
+[32m+[m[32m    Herbert wrote two books, Le Guin one, and "Unpublished Writer" none.[m
+[32m+[m[32m    Alphabetically they come out as Herbert, Unpublished, Le Guin[m
+[32m+[m[32m    (the names sort "Frank", "Unpublished", "Ursula").[m
+[32m+[m[32m    Nobody is logged in until a test calls login().[m
+[32m+[m[32m    """[m
+[32m+[m
+[32m+[m[32m    def setUp(self):[m
+[32m+[m[32m        self.alice = make_user('alice_01')[m
+[32m+[m[32m        self.staff = make_user('staff_02', is_staff=True)[m
+[32m+[m
+[32m+[m[32m        self.herbert = Author.objects.create([m
+[32m+[m[32m            name='Frank Herbert', bio='American sci-fi author.', birth_date='1920-10-08'[m
+[32m+[m[32m        )[m
+[32m+[m[32m        self.le_guin = Author.objects.create(name='Ursula Le Guin')[m
+[32m+[m[32m        self.unpublished = Author.objects.create(name='Unpublished Writer')[m
+[32m+[m
+[32m+[m[32m        self.dune = make_book('Dune', self.herbert)[m
+[32m+[m[32m        self.messiah = make_book('Dune Messiah', self.herbert)[m
+[32m+[m[32m        self.earthsea = make_book('A Wizard of Earthsea', self.le_guin)[m
+[32m+[m
+[32m+[m[32m    def login(self, user):[m
+[32m+[m[32m        self.client.force_authenticate(user=user)[m
+[32m+[m
+[32m+[m
+[32m+[m[32mclass AuthorReadTests(AuthorTestCase):[m
+[32m+[m[32m    def names(self, response):[m
+[32m+[m[32m        return [item['name'] for item in response.data['results']][m
+[32m+[m
+[32m+[m[32m    # --- who can read -----------------------------------------------------[m
+[32m+[m
+[32m+[m[32m    def test_guest_can_list_authors(self):[m
+[32m+[m[32m        response = self.client.get(AUTHORS_URL)[m
+[32m+[m
+[32m+[m[32m        self.assertEqual(response.status_code, status.HTTP_200_OK)[m
+[32m+[m[32m        self.assertEqual(response.data['count'], 3)[m
+[32m+[m
+[32m+[m[32m    def test_guest_can_open_an_author(self):[m
+[32m+[m[32m        response = self.client.get(detail_url(self.herbert))[m
+[32m+[m
+[32m+[m[32m        self.assertEqual(response.status_code, status.HTTP_200_OK)[m
+[32m+[m[32m        self.assertEqual(response.data['id'], self.herbert.id)[m
+[32m+[m
+[32m+[m[32m    def test_logged_in_users_see_the_same_authors(self):[m
+[32m+[m[32m        for label, viewer in (('regular', self.alice), ('staff', self.staff)):[m
+[32m+[m[32m            with self.subTest(viewer=label):[m
+[32m+[m[32m                self.login(viewer)[m
+[32m+[m
+[32m+[m[32m                response = self.client.get(AUTHORS_URL)[m
+[32m+[m
+[32m+[m[32m                self.assertEqual(response.status_code, status.HTTP_200_OK)[m
+[32m+[m[32m                self.assertEqual(response.data['count'], 3)[m
+[32m+[m
+[32m+[m[32m    def test_missing_author_is_404(self):[m
+[32m+[m[32m        response = self.client.get(f'{AUTHORS_URL}999999/')[m
+[32m+[m
+[32m+[m[32m        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)[m
+[32m+[m
+[32m+[m[32m    def test_non_numeric_id_is_404(self):[m
+[32m+[m[32m        response = self.client.get(f'{AUTHORS_URL}abc/')[m
+[32m+[m
+[32m+[m[32m        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)[m
+[32m+[m
+[32m+[m[32m    # --- response shape and order ----------------------------------------[m
+[32m+[m
+[32m+[m[32m    def test_response_shape(self):[m
+[32m+[m[32m        response = self.client.get(detail_url(self.herbert))[m
+[32m+[m
+[32m+[m[32m        self.assertEqual(set(response.data), AUTHOR_FIELDS)[m
+[32m+[m[32m        self.assertEqual(response.data['name'], 'Frank Herbert')[m
+[32m+[m[32m        self.assertEqual(response.data['bio'], 'American sci-fi author.')[m
+[32m+[m[32m        self.assertEqual(response.data['birth_date'], '1920-10-08')[m
+[32m+[m[32m        self.assertCountEqual(response.data['books'], ['Dune', 'Dune Messiah'])[m
+[32m+[m
+[32m+[m[32m    def test_author_without_books_or_birth_date(self):[m
+[32m+[m[32m        response = self.client.get(detail_url(self.unpublished))[m
+[32m+[m
+[32m+[m[32m        self.assertEqual(response.data['books'], [])[m
+[32m+[m[32m        self.assertEqual(response.data['bio'], '')[m
+[32m+[m[32m        self.assertIsNone(response.data['birth_date'])[m
+[32m+[m
+[32m+[m[32m    def test_authors_are_listed_alphabetically(self):[m
+[32m+[m[32m        response = self.client.get(AUTHORS_URL)[m
+[32m+[m
+[32m+[m[32m        self.assertEqual([m
+[32m+[m[32m            self.names(response),[m
+[32m+[m[32m            ['Frank Herbert', 'Unpublished Writer', 'Ursula Le Guin'],[m
+[32m+[m[32m        )[m
+[32m+[m
+[32m+[m[32m    # --- an author's books ------------------------------------------------[m
+[32m+[m
+[32m+[m[32m    def test_guest_can_list_an_authors_books(self):[m
+[32m+[m[32m        response = self.client.get(books_url(self.herbert))[m
+[32m+[m
+[32m+[m[32m        self.assertEqual(response.status_code, status.HTTP_200_OK)[m
+[32m+[m[32m        self.assertCountEqual([m
+[32m+[m[32m            [book['title'] for book in response.data], ['Dune', 'Dune Messiah'][m
+[32m+[m[32m        )[m
+[32m+[m
+[32m+[m[32m    def test_authors_books_do_not_include_other_authors_books(self):[m
+[32m+[m[32m        response = self.client.get(books_url(self.le_guin))[m
+[32m+[m
+[32m+[m[32m        self.assertEqual([m
+[32m+[m[32m            [book['title'] for book in response.data], ['A Wizard of Earthsea'][m
+[32m+[m[32m        )[m
+[32m+[m
+[32m+[m[32m    def test_author_without_books_has_an_empty_list(self):[m
+[32m+[m[32m        response = self.client.get(books_url(self.unpublished))[m
+[32m+[m
+[32m+[m[32m        self.assertEqual(response.status_code, status.HTTP_200_OK)[m
+[32m+[m[32m        self.assertEqual(response.data, [])[m
+[32m+[m
+[32m+[m[32m    def test_books_of_a_missing_author_is_404(self):[m
+[32m+[m[32m        response = self.client.get(f'{AUTHORS_URL}999999/books/')[m
+[32m+[m
+[32m+[m[32m        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)[m
+[32m+[m
+[32m+[m[32m    # --- number of queries ------------------------------------------------[m
+[32m+[m
+[32m+[m[32m    def test_list_query_count_does_not_grow_with_author_count(self):[m
+[32m+[m[32m        # Each author shows the titles of their books. Without[m
+[32m+[m[32m        # prefetch_related every extra author would add a query.[m
+[32m+[m[32m        def add_authors(count):[m
+[32m+[m[32m            for i in range(count):[m
+[32m+[m[32m                author = Author.objects.create(name=f'Extra {Author.objects.count()}')[m
+[32m+[m[32m                make_book(f'Extra book {i}', author)[m
+[32m+[m
+[32m+[m[32m        def count_queries():[m
+[32m+[m[32m            with CaptureQueriesContext(connection) as queries:[m
+[32m+[m[32m                response = se

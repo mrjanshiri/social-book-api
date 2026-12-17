@@ -1,8 +1,6 @@
-import itertools
 from unittest import mock
 from urllib.parse import urlencode
 
-from django.contrib.auth import get_user_model
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
@@ -13,32 +11,10 @@ from apps.catalog.models import Author, Book, Category, Publisher
 from apps.library.models import Shelf
 from apps.library.serializers import ShelfSerializer
 
-User = get_user_model()
+from apps.core.tests.helpers import PASSWORD, make_book, make_user
 
 # Assumes backend/urls.py mounts apps.library.urls under api/.
 SHELF_URL = '/api/shelf/'
-PASSWORD = 'S3cure-pass!'
-
-_isbn_counter = itertools.count(1)
-
-
-def make_user(username='alice_01', **extra):
-    return User.objects.create_user(
-        username=username, email=f'{username}@example.com', password=PASSWORD, **extra
-    )
-
-
-def make_book(title='Dune'):
-    # The ORM doesn't run the serializer's ISBN check, so any unique
-    # 13-character string is enough here.
-    author, _ = Author.objects.get_or_create(name='Frank Herbert')
-    return Book.objects.create(
-        title=title,
-        author=author,
-        publication_date='1965-08-01',
-        isbn=f'97800000{next(_isbn_counter):05d}',
-        pages=412,
-    )
 
 
 def make_shelf(user, book, **extra):

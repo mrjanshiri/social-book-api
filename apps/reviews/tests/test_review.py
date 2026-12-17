@@ -1,4 +1,3 @@
-import itertools
 from datetime import timedelta
 from unittest import mock
 
@@ -13,36 +12,16 @@ from apps.catalog.models import Author, Book
 from apps.reviews.models import Review
 from apps.reviews.serializers import ReviewSerializer
 
+from apps.core.tests.helpers import PASSWORD, make_book, make_user
+
 User = get_user_model()
 
 # Assumes backend/urls.py mounts apps.reviews.urls and apps.catalog.urls under api/.
 LIST_URL = '/api/reviews/'
 BOOKS_URL = '/api/books/'
-PASSWORD = 'S3cure-pass!'
 REVIEW_FIELDS = {
     'id', 'user', 'user_id', 'book', 'book_id', 'rating', 'comment', 'created_at',
 }
-
-_isbn_counter = itertools.count(1)
-
-
-def make_user(username='alice_01', **extra):
-    return User.objects.create_user(
-        username=username, email=f'{username}@example.com', password=PASSWORD, **extra
-    )
-
-
-def make_book(title='Dune'):
-    # The ORM doesn't run the serializer's ISBN check, so any unique
-    # 13-character string is enough here.
-    author, _ = Author.objects.get_or_create(name='Frank Herbert')
-    return Book.objects.create(
-        title=title,
-        author=author,
-        publication_date='1965-08-01',
-        isbn=f'97800000{next(_isbn_counter):05d}',
-        pages=412,
-    )
 
 
 def make_review(user, book, rating=4, comment=''):

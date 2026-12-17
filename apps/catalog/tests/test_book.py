@@ -1,6 +1,3 @@
-import itertools
-
-from django.contrib.auth import get_user_model
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from rest_framework import status
@@ -10,41 +7,15 @@ from apps.catalog.models import Author, Book, Category, Publisher
 from apps.reviews.models import Review
 from apps.library.models import Shelf
 
-User = get_user_model()
+from apps.core.tests.helpers import PASSWORD, make_book, make_user
 
 # Assumes backend/urls.py mounts apps.catalog.urls under api/.
 BOOKS_URL = '/api/books/'
-PASSWORD = 'S3cure-pass!'
 BOOK_FIELDS = {
     'id', 'title', 'author', 'publisher', 'categories', 'publication_date',
     'isbn', 'pages', 'description', 'average_rating', 'reviews', 'added_by',
 }
 
-_isbn_counter = itertools.count(1)
-
-
-def make_user(username='alice_01', **extra):
-    return User.objects.create_user(
-        username=username, email=f'{username}@example.com', password=PASSWORD, **extra
-    )
-
-
-def make_book(title, author, publisher=None, categories=(), date='2000-01-01',
-              rating=0.0, **extra):
-    # The ORM doesn't run the serializer's ISBN check, so any unique
-    # 13-character string is enough here.
-    book = Book.objects.create(
-        title=title,
-        author=author,
-        publisher=publisher,
-        publication_date=date,
-        isbn=f'97800000{next(_isbn_counter):05d}',
-        pages=300,
-        average_rating=rating,
-        **extra,
-    )
-    book.categories.set(categories)
-    return book
 
 
 def detail_url(book):

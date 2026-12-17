@@ -5,7 +5,7 @@ from rest_framework.test import APITestCase
 
 from apps.catalog.models import Author, Book, Category
 
-from .test_book import make_book, make_user
+from apps.core.tests.helpers import make_book, make_user
 
 # Assumes backend/urls.py mounts apps.catalog.urls under api/.
 CATEGORIES_URL = '/api/categories/'

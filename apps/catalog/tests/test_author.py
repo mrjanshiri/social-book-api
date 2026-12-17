@@ -6,7 +6,7 @@ from rest_framework.test import APITestCase
 from apps.catalog.models import Author, Book
 from apps.library.models import Shelf
 
-from .test_book import make_book, make_user
+from apps.core.tests.helpers import make_book, make_user
 
 # Assumes backend/urls.py mounts apps.catalog.urls under api/.
 AUTHORS_URL = '/api/authors/'

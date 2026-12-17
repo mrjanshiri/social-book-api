@@ -60,6 +60,14 @@ class CategoryReadTests(CategoryTestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['count'], 3)
 
+    def test_categorys_books_are_listed_alphabetically(self):
+        response = self.client.get(books_url(self.scifi))
+
+        self.assertEqual(
+            [book['title'] for book in response.data],
+            ['Dune', 'The Left Hand of Darkness'],
+        )
+
     def test_guest_can_open_a_category(self):
         response = self.client.get(detail_url(self.scifi))
 

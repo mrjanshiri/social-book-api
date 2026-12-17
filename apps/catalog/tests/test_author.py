@@ -121,6 +121,14 @@ class AuthorReadTests(AuthorTestCase):
             [book['title'] for book in response.data], ['Dune', 'Dune Messiah']
         )
 
+    def test_authors_books_are_listed_alphabetically(self):
+        response = self.client.get(books_url(self.herbert))
+
+        self.assertEqual(
+            [book['title'] for book in response.data],
+            ['Dune', 'Dune Messiah'],
+        )
+
     def test_authors_books_do_not_include_other_authors_books(self):
         response = self.client.get(books_url(self.le_guin))
 

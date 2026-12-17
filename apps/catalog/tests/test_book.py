@@ -216,6 +216,12 @@ class BookReadTests(BookTestCase):
         # A book without a publisher never matches.
         self.assertCountEqual(self.ids(response), [self.dune.id, self.messiah.id])
 
+
+    def test_filter_by_author_name(self):
+        response = self.client.get(BOOKS_URL, {'author': 'herbert'})
+
+        self.assertCountEqual(self.ids(response), [self.dune.id, self.messiah.id])
+
     def test_filter_by_publication_date_includes_the_boundary(self):
         after = self.client.get(BOOKS_URL, {'published_after': '1969-03-01'})
         before = self.client.get(BOOKS_URL, {'published_before': '1965-08-01'})
@@ -412,6 +418,14 @@ class BookCreateTests(BookTestCase):
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertCountEqual(response.data['categories'], ['Sci-Fi', 'Fantasy'])
+
+    def test_a_book_can_be_created_with_no_categories(self):
+        response = self.add(category_ids=[])
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data['categories'], [])
+        book = Book.objects.get(title='Children of Dune')
+        self.assertEqual(book.categories.count(), 0)
 
     # --- ISBN -------------------------------------------------------------
 
@@ -764,7 +778,7 @@ class BookWriteTests(BookTestCase):
         book.refresh_from_db()
         self.assertEqual(book.isbn, '9780306406157')
 
-    def test_the_user_who_added_a_book_still_cannot_put_or_delete_it(self):   #؟؟؟؟؟
+    def test_the_user_who_added_a_book_still_cannot_put_or_delete_it(self):
         book = make_book('Added By Alice', self.herbert, added_by=self.alice)
         self.login(self.alice)
         before = self.snapshot(book)
@@ -865,7 +879,7 @@ class BookStatsTests(BookTestCase):
                 self.assertEqual(len(response.data), 4)
                 self.assertEqual(set(response.data[0]), BOOK_FIELDS)
 
-    def test_stats_are_a_plain_list_not_a_paginated_page(self):  #؟؟
+    def test_stats_are_a_plain_list_not_a_paginated_page(self): 
         for name in self.ENDPOINTS:
             with self.subTest(endpoint=name):
                 response = self.stats(name)

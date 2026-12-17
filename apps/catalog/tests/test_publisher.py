@@ -113,6 +113,14 @@ class PublisherReadTests(PublisherTestCase):
             [book['title'] for book in response.data], ['Dune', 'Dune Messiah']
         )
 
+    def test_publishers_books_are_listed_alphabetically(self):
+        response = self.client.get(books_url(self.ace))
+
+        self.assertEqual(
+            [book['title'] for book in response.data],
+            ['Dune', 'Dune Messiah'],
+        )
+
     def test_publishers_books_do_not_include_other_publishers_books(self):
         response = self.client.get(books_url(self.penguin))
 

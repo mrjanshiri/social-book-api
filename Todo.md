@@ -55,13 +55,16 @@
 - Shelf ordering is `added_at` (oldest first). With `PAGE_SIZE=5` a newly added book lands
   on the last page. Decide whether `-added_at` (newest first) fits better; it needs a
   migration and a small test. Not decided yet, so nothing tests the order today.
+- A real concurrent-request test for the shelf (needs `TransactionTestCase` and Postgres)
+  was deferred until after Phase 1. Postgres is now available.
 
-## Phase 1 — Database Migration
-- [ ] Add PostgreSQL (psycopg2-binary), update DATABASES in prod/dev settings
-- [ ] Verify all migrations run clean on Postgres
+## Phase 1 — Database Migration (done)
+- [x] Add PostgreSQL (`psycopg[binary]`), update `DATABASES` in `dev.py`
+  (PostgreSQL 17 in Docker; `prod.py` database settings are not configured yet)
+- [x] Verify all migrations run clean on Postgres
 - [ ] (Optional) Docker Compose for local Postgres
 
-## Phase 2 — Core Domain Cleanup (current — tests and API docs left)
+## Phase 2 — Core Domain Cleanup (current — API docs left)
 - [x] `apps/users`: replace custom `role` field with `is_staff` / `is_superuser`
   - Kept custom logic: prevent deleting/demoting last superuser (`would_remove_last_superuser`,
     now re-locks the target row too, not just the superuser count, to avoid a stale-read race)
@@ -192,8 +195,8 @@
   Nobody, including staff and superuser, changes an email there. A user changes only
   their own email on `/user_profile/`, and that write does not touch other accounts.
 - [ ] Add `drf-spectacular` for API docs
-- [ ] Write basic tests for users + catalog + reviews + library
-  users, library and reviews are done. Next is catalog.
+- [x] Write basic tests for users + catalog + reviews + library
+  users, library, reviews and catalog are done.
   (The old "do library first" note was written when all four apps were still stubs;
   users was written first anyway, and library came right after because it has the
   most rules.)
@@ -219,8 +222,8 @@
     [x] `ShelfWriteTests` (owner-only PATCH/DELETE, the 404 vs 403 cases for other
     users / staff / superuser, guest gets 401, a shared book only changes the caller's
     own item, `book_id` immutable, PUT disabled, `finished_at` rules)
-    Decided not to add: a real concurrent-request test (needs `TransactionTestCase` and
-    Postgres, revisit after Phase 1), `?page=` edge cases (DRF's own code) and a separate
+    A real concurrent-request test is tracked under "Revisit Later".
+    Decided not to add: `?page=` edge cases (DRF's own code) and a separate
     `test_serializers` file. Deleting a book that is on a shelf (`ProtectedError`, 409)
     is tested with catalog, through `DELETE /books/<id>/`.
   - [x] reviews: `apps/reviews/tests/test_review.py`, one file because there is one
@@ -238,7 +241,7 @@
     `Book.average_rating`, the last review resets it to 0, rejected requests leave it
     alone). The signals are tested through the API, not by calling them directly.
     Mutation-checked: each rule's tests fail when the rule is broken.
-  - [ ] catalog — next. One file per endpoint: `test_book.py`, `test_author.py`,
+  - [x] catalog: one file per endpoint: `test_book.py`, `test_author.py`,
     `test_publisher.py`, `test_category.py` (`normalize_isbn` is covered through the book
     endpoint, no separate `test_utils`).
     `test_book.py` classes: `BookReadTests` (list, detail, filters, query count),
@@ -277,7 +280,7 @@
 - [ ] `apps/social`: Follow / Follower model + endpoints
 - [ ] Comments on Reviews
 - [ ] Likes on Reviews
-- [ ] (Activity Feed — postponed per Agent.md)
+- [ ] (Activity Feed — postponed per AGENTS.md)
 
 ## Later / Not Now
 - Discovery (search, trending, recommendations)

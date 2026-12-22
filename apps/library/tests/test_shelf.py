@@ -30,7 +30,7 @@ class ShelfCreateTests(APITestCase):
 
     def setUp(self):
         self.user = make_user()
-        self.book = make_book()
+        self.book = make_book('Dune')
         self.client.force_authenticate(user=self.user)
 
     def add(self, **payload):

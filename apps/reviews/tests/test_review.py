@@ -533,8 +533,6 @@ class ReviewWriteTests(ReviewTestCase):
         self.assertEqual(self.snapshot(self.alice_a), before)
 
     def test_resending_the_same_book_id_is_rejected(self):
-        # Depends on ReviewSerializer.update rejecting only a real change.
-        # If yours rejects any book_id, expect 400 here instead.
         self.login(self.alice)
 
         response = self.send(
@@ -542,9 +540,10 @@ class ReviewWriteTests(ReviewTestCase):
         )
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('book_id', response.data)
         self.alice_a.refresh_from_db()
         self.assertEqual(self.alice_a.book, self.book_a)
-        self.assertEqual(self.alice_a.rating, 4)
+        self.assertEqual(self.alice_a.rating, 5)  # rejected request changes nothing
 
     def test_invalid_rating_in_patch_is_rejected(self):
         self.login(self.alice)

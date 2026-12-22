@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     'django_filters',
     'apps.reviews',
     'apps.library',
+    'drf_spectacular',
 ]
 AUTH_USER_MODEL = 'users.Account'
 
@@ -135,9 +136,17 @@ REST_FRAMEWORK = {
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ),
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
-    'PAGE_SIZE': 5
+    'PAGE_SIZE': 5,
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
 }
 
+
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'LIBA API',
+    'DESCRIPTION': 'REST API for a social book platform: catalog, reviews and reading shelves.',
+    'VERSION': '1.0.0',
+    'SERVE_INCLUDE_SCHEMA': False,
+}
 
 
 SIMPLE_JWT = {

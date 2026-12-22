@@ -5,7 +5,7 @@ from .serializers import ShelfSerializer
 from .permissions import IsShelfOwnerOrReadOnly
 from django.db import transaction, IntegrityError
 from django.http import Http404
-
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 
 # Largest id the database can store (SQLite INTEGER, PostgreSQL bigint).
 # Anything outside 1..MAX_ID cannot match a row, and a huge value can make
@@ -22,6 +22,14 @@ def parse_id(raw):
     return value if 1 <= value <= MAX_ID else None
 
 
+book_id_param = OpenApiParameter('book_id', int, OpenApiParameter.PATH)
+
+
+@extend_schema_view(
+    retrieve=extend_schema(parameters=[book_id_param]),
+    partial_update=extend_schema(parameters=[book_id_param]),
+    destroy=extend_schema(parameters=[book_id_param]),
+)
 class ShelfViewSet(viewsets.ModelViewSet):
     serializer_class = ShelfSerializer
     permission_classes = [IsShelfOwnerOrReadOnly]

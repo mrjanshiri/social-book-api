@@ -64,7 +64,7 @@
 - [x] Verify all migrations run clean on Postgres
 - [ ] (Optional) Docker Compose for local Postgres
 
-## Phase 2 — Core Domain Cleanup (current — API docs left)
+## Phase 2 — Core Domain Cleanup (done)
 - [x] `apps/users`: replace custom `role` field with `is_staff` / `is_superuser`
   - Kept custom logic: prevent deleting/demoting last superuser (`would_remove_last_superuser`,
     now re-locks the target row too, not just the superuser count, to avoid a stale-read race)
@@ -194,8 +194,7 @@
 - [x] `apps/users`: `email` and `username` are read-only on `UserSerializer` (`/users/`).
   Nobody, including staff and superuser, changes an email there. A user changes only
   their own email on `/user_profile/`, and that write does not touch other accounts.
-- [ ] Add `drf-spectacular` for API docs
-- [x] Write basic tests for users + catalog + reviews + library
+- [x] Add `drf-spectacular` for API docs (schema at `/api/schema/`, Swagger UI at `/api/docs/`)- [x] Write basic tests for users + catalog + reviews + library
   users, library, reviews and catalog are done.
   (The old "do library first" note was written when all four apps were still stubs;
   users was written first anyway, and library came right after because it has the

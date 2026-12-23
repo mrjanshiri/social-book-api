@@ -10,8 +10,8 @@ from .models import Book, Author, Publisher, Category
 from .serializers import BookSerializer, AuthorSerializer, PublisherSerializer, CategorySerializer
 
 
-BOOK_QUERYSET = Book.objects.select_related('author', 'publisher').prefetch_related(
-    'categories', 'reviews__user'
+BOOK_QUERYSET = Book.objects.select_related('publisher').prefetch_related(
+    'authors', 'categories', 'reviews__user'
 )
 
 
@@ -74,7 +74,7 @@ class AuthorViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['get'], url_path='books')
     def list_books(self, request, pk=None):
         author = self.get_object()
-        books = BOOK_QUERYSET.filter(author=author)
+        books = BOOK_QUERYSET.filter(authors=author)
         serializer = BookSerializer(books, many=True)
         return Response(serializer.data)
 

@@ -36,14 +36,14 @@ def make_superuser(username, email):
 
 def make_book():
     author = Author.objects.create(name='Some Author')
-    return Book.objects.create(
+    book = Book.objects.create(
         title='Some Book',
-        author=author,
         publication_date='2020-01-01',
         isbn='9780306406157',
         pages=100,
     )
-
+    book.authors.add(author)
+    return book
 
 class UserAdminTestCase(APITestCase):
     """Two regular users, two staff accounts and exactly one superuser."""

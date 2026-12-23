@@ -12,7 +12,7 @@ from apps.core.tests.helpers import PASSWORD, make_book, make_user
 # Assumes backend/urls.py mounts apps.catalog.urls under api/.
 BOOKS_URL = '/api/books/'
 BOOK_FIELDS = {
-    'id', 'title', 'author', 'publisher', 'categories', 'publication_date',
+    'id', 'title', 'authors', 'isbn_verified', 'publisher', 'categories', 'publication_date',
     'isbn', 'pages', 'description', 'average_rating', 'reviews', 'added_by',
 }
 
@@ -109,7 +109,7 @@ class BookReadTests(BookTestCase):
 
         self.assertEqual(set(response.data), BOOK_FIELDS)
         self.assertEqual(response.data['title'], 'The Left Hand of Darkness')
-        self.assertEqual(response.data['author'], 'Ursula Le Guin')
+        self.assertEqual(response.data['authors'], ['Ursula Le Guin'])
         self.assertEqual(response.data['publisher'], 'Penguin')
         self.assertCountEqual(response.data['categories'], ['Sci-Fi', 'Fantasy'])
         self.assertEqual(response.data['publication_date'], '1969-03-01')
@@ -119,7 +119,7 @@ class BookReadTests(BookTestCase):
     def test_write_only_fields_are_not_returned(self):
         response = self.client.get(detail_url(self.dune))
 
-        for field in ('author_id', 'publisher_id', 'category_ids'):
+        for field in ('author_ids', 'publisher_id', 'category_ids'):
             with self.subTest(field=field):
                 self.assertNotIn(field, response.data)
 
@@ -297,7 +297,7 @@ class BookCreateTests(BookTestCase):
     def payload(self, **overrides):
         data = {
             'title': 'Children of Dune',
-            'author_id': self.herbert.id,
+            'author_ids': [self.herbert.id],
             'category_ids': [self.scifi.id],
             'publication_date': '1976-04-21',
             'isbn': self.ISBN,
@@ -321,13 +321,13 @@ class BookCreateTests(BookTestCase):
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         book = Book.objects.get(title='Children of Dune')
-        self.assertEqual(book.author, self.herbert)
+        self.assertEqual(list(book.authors.all()), [self.herbert])
         self.assertEqual(str(book.publication_date), '1976-04-21')
         self.assertEqual(book.isbn, self.ISBN)
         self.assertEqual(book.pages, 444)
         self.assertEqual(book.description, 'Third Dune book.')
         self.assertEqual(set(response.data), BOOK_FIELDS)
-        self.assertEqual(response.data['author'], 'Frank Herbert')
+        self.assertEqual(response.data['authors'], ['Frank Herbert'])
         self.assertEqual(Book.objects.count(), 5)
 
     def test_superuser_can_create_a_book(self):
@@ -454,7 +454,7 @@ class BookCreateTests(BookTestCase):
     # --- validation -------------------------------------------------------
 
     def test_required_fields_are_enforced(self):
-        for field in ('title', 'author_id', 'category_ids', 'publication_date',
+        for field in ('title', 'author_ids', 'category_ids', 'publication_date',
                       'pages', 'isbn'):
             with self.subTest(missing=field):
                 response = self.add_without(field)
@@ -467,7 +467,8 @@ class BookCreateTests(BookTestCase):
         bad_values = (
             ('blank title', {'title': ''}, 'title'),
             ('title too long', {'title': 'x' * 201}, 'title'),
-            ('unknown author', {'author_id': 999999}, 'author_id'),
+            ('unknown author', {'author_ids': [999999]}, 'author_ids'),
+            ('no authors', {'author_ids': []}, 'author_ids'),
             ('unknown publisher', {'publisher_id': 999999}, 'publisher_id'),
             ('unknown category', {'category_ids': [999999]}, 'category_ids'),
             ('categories not a list', {'category_ids': 'abc'}, 'category_ids'),
@@ -522,7 +523,7 @@ class BookWriteTests(BookTestCase):
         row = (
             Book.objects.filter(pk=book.pk)
             .values_list(
-                'title', 'author_id', 'publisher_id', 'publication_date',
+                'title', 'publisher_id', 'publication_date',
                 'isbn', 'pages', 'description', 'average_rating', 'added_by_id',
             )
             .first()
@@ -532,7 +533,8 @@ class BookWriteTests(BookTestCase):
         categories = tuple(
             sorted(book.categories.values_list('id', flat=True))
         )
-        return row + (categories,)
+        authors = tuple(sorted(book.authors.values_list('id', flat=True)))
+        return row + (categories, authors)
 
     # --- staff: PATCH -----------------------------------------------------
 
@@ -554,7 +556,7 @@ class BookWriteTests(BookTestCase):
         response = self.send(
             'patch', self.dune,
             {
-                'author_id': self.le_guin.id,
+                'author_ids': [self.le_guin.id, self.herbert.id],
                 'publisher_id': self.penguin.id,
                 'category_ids': [self.fantasy.id],
             },
@@ -562,7 +564,7 @@ class BookWriteTests(BookTestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.dune.refresh_from_db()
-        self.assertEqual(self.dune.author, self.le_guin)
+        self.assertCountEqual(self.dune.authors.all(), [self.le_guin, self.herbert])
         self.assertEqual(self.dune.publisher, self.penguin)
         self.assertEqual(list(self.dune.categories.all()), [self.fantasy])
 
@@ -629,7 +631,7 @@ class BookWriteTests(BookTestCase):
     def test_invalid_patch_is_rejected_and_changes_nothing(self):
         self.login(self.staff)
         bad_values = (
-            ('unknown author', {'author_id': 999999}),
+            ('unknown author', {'author_ids': [999999]}),
             ('unknown category', {'category_ids': [999999]}),
             ('negative pages', {'pages': -1}),
             ('blank title', {'title': ''}),
@@ -663,8 +665,8 @@ class BookWriteTests(BookTestCase):
         self.assertFalse(Book.objects.filter(pk=9999).exists())
         after = self.snapshot(self.dune)
         # Only pages changed.
-        self.assertEqual(after[5], 500)
-        self.assertEqual(after[:5] + after[6:], before[:5] + before[6:])
+        self.assertEqual(after[4], 500)
+        self.assertEqual(after[:4] + after[5:], before[:4] + before[5:])
 
     def test_a_write_touches_only_that_book(self):
         before = self.snapshot(self.earthsea)
@@ -684,7 +686,7 @@ class BookWriteTests(BookTestCase):
             'put', self.dune,
             {
                 'title': 'Dune (2nd edition)',
-                'author_id': self.herbert.id,
+                'author_ids': [self.herbert.id],
                 'category_ids': [self.scifi.id, self.fantasy.id],
                 'publication_date': '1990-01-01',
                 'isbn': '0201530821',

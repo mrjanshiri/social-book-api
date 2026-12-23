@@ -6,4 +6,16 @@ from .models import Author, Publisher, Category, Book
 admin.site.register(Author)
 admin.site.register(Publisher)
 admin.site.register(Category)
-admin.site.register(Book)
+
+
+class BookAuthorInline(admin.TabularInline):
+    model = Book.authors.through
+    extra = 0
+    min_num = 1
+    validate_min = True
+
+
+@admin.register(Book)
+class BookAdmin(admin.ModelAdmin):
+    inlines = [BookAuthorInline]
+    filter_horizontal = ['categories']

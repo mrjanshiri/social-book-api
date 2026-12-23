@@ -1,3 +1,8 @@
+"""
+Shared test helpers (place at: apps/core/tests/helpers.py).
+Keep this file small and boring.
+Import from here instead of copying make_user / make_book around.
+"""
 import itertools
 
 from django.contrib.auth import get_user_model
@@ -30,7 +35,6 @@ def make_book(title, author=None, publisher=None, categories=(), date='2000-01-0
 
     book = Book.objects.create(
         title=title,
-        author=author,
         publisher=publisher,
         publication_date=date,
         isbn=f'97800000{next(_isbn_counter):05d}',
@@ -38,6 +42,7 @@ def make_book(title, author=None, publisher=None, categories=(), date='2000-01-0
         average_rating=rating,
         **extra,
     )
+    book.authors.add(author)
     if categories:
         book.categories.set(categories)
     return book

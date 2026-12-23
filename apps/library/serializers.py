@@ -4,13 +4,13 @@ from .models import Shelf
 
 
 class ShelfBookMiniSerializer(serializers.ModelSerializer):
-    author = serializers.StringRelatedField(read_only=True)
+    authors = serializers.StringRelatedField(many=True, read_only=True)
     publisher = serializers.StringRelatedField(read_only=True)
     categories = serializers.StringRelatedField(many=True, read_only=True)
 
     class Meta:
         model = Book
-        fields = ['id','title', 'author', 'publisher', 'categories', 'description']
+        fields = ['id','title', 'authors', 'publisher', 'categories', 'description']
 
 
 class ShelfSerializer(serializers.ModelSerializer):

@@ -65,8 +65,8 @@ class ShelfViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(status=status_param)
 
         return queryset.select_related(
-            'user', 'book', 'book__author', 'book__publisher'
-        ).prefetch_related('book__categories')
+            'user', 'book', 'book__publisher'
+        ).prefetch_related('book__authors', 'book__categories')
 
     def get_object(self):
         # The URL accepts any text; something that can't be an id can't match.

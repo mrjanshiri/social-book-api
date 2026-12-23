@@ -328,7 +328,7 @@ class AuthorWriteTests(AuthorTestCase):
         self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
         self.assertIn('detail', response.data)
         self.assertIsNotNone(self.snapshot(self.herbert))
-        self.assertEqual(Book.objects.filter(author=self.herbert).count(), 2)
+        self.assertEqual(Book.objects.filter(authors=self.herbert).count(), 2)
 
     def test_an_author_whose_book_is_on_a_shelf_cannot_be_deleted_either(self):
         Shelf.objects.create(user=self.alice, book=self.dune)
@@ -338,11 +338,11 @@ class AuthorWriteTests(AuthorTestCase):
 
         self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
         self.assertEqual(Shelf.objects.count(), 1)
-        self.assertEqual(Book.objects.filter(author=self.herbert).count(), 2)
+        self.assertEqual(Book.objects.filter(authors=self.herbert).count(), 2)
 
     def test_an_author_can_be_deleted_once_their_books_are_gone(self):
         self.login(self.staff)
-        Book.objects.filter(author=self.herbert).delete()
+        Book.objects.filter(authors=self.herbert).delete()
 
         response = self.send('delete', self.herbert)
 

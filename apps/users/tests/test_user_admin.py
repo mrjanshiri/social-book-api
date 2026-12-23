@@ -2,7 +2,8 @@ from django.contrib.auth import get_user_model
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from apps.catalog.models import Author, Book
+from apps.catalog.models import Book
+from apps.core.tests.helpers import PASSWORD, make_book, make_user
 from apps.library.models import Shelf
 from apps.reviews.models import Review
 
@@ -10,18 +11,11 @@ User = get_user_model()
 
 # Assumes backend/urls.py mounts apps.users.urls under api/auth/ (same as the other test files).
 LIST_URL = '/api/auth/users/'
-PASSWORD = 'Orig-pass-1!'
 USER_FIELDS = {'id', 'username', 'email', 'is_staff', 'is_superuser'}
 
 
 def detail_url(user):
     return f'{LIST_URL}{user.pk}/'
-
-
-def make_user(username, email, **extra):
-    return User.objects.create_user(
-        username=username, email=email, password=PASSWORD, **extra
-    )
 
 
 def make_staff(username, email):
@@ -33,17 +27,6 @@ def make_superuser(username, email):
         username=username, email=email, password=PASSWORD
     )
 
-
-def make_book():
-    author = Author.objects.create(name='Some Author')
-    book = Book.objects.create(
-        title='Some Book',
-        publication_date='2020-01-01',
-        isbn='9780306406157',
-        pages=100,
-    )
-    book.authors.add(author)
-    return book
 
 class UserAdminTestCase(APITestCase):
     """Two regular users, two staff accounts and exactly one superuser."""
@@ -494,7 +477,7 @@ class LastSuperuserTests(UserAdminTestCase):
 class DeletingAUserTests(UserAdminTestCase):
     def setUp(self):
         super().setUp()
-        self.book = make_book()
+        self.book = make_book('Some Book')
         self.login(self.superuser)
 
     def test_reviews_and_shelf_items_are_removed_with_the_user(self):

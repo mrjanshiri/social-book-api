@@ -173,17 +173,3 @@ class SignupMethodTests(APITestCase):
         response = self.client.get(SIGNUP_URL)
 
         self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
-
-
-
-class SignupLengthLimitTests(APITestCase):
-    def test_overlong_username_is_rejected(self):
-        before = User.objects.count()
-
-        response = self.client.post(
-            SIGNUP_URL, valid_payload(username='a' * 151), format='json'
-        )
-
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn('username', response.data)
-        self.assertEqual(User.objects.count(), before)

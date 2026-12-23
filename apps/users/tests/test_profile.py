@@ -13,18 +13,13 @@ from PIL import Image
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from apps.core.tests.helpers import PASSWORD, make_user
+
 User = get_user_model()
 
 PROFILE_URL = '/api/auth/user_profile/'
-PASSWORD = 'Orig-pass-1!'
 PROFILE_FIELDS = {'username', 'first_name', 'last_name', 'email', 'profile_picture'}
 INVALID_EMAILS = ('not-an-email', 'alice@', '@example.com', 'alice@@example.com')
-
-
-def make_user(username='alice_01', email='alice@example.com', **extra):
-    return User.objects.create_user(
-        username=username, email=email, password=PASSWORD, **extra
-    )
 
 
 def png_bytes(width=10, height=10, noisy=False):
@@ -51,7 +46,9 @@ class ProfileTestCase(APITestCase):
     """One logged-in user with a first and last name."""
 
     def setUp(self):
-        self.user = make_user(first_name='Alice', last_name='Smith')
+        self.user = make_user(
+            email='alice@example.com', first_name='Alice', last_name='Smith'
+        )
         self.client.force_authenticate(user=self.user)
 
     def reload(self):

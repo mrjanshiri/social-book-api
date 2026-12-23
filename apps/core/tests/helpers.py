@@ -1,5 +1,5 @@
 """
-Shared test helpers (place at: apps/core/tests/helpers.py).
+Shared test helpers.
 Keep this file small and boring.
 Import from here instead of copying make_user / make_book around.
 """
@@ -13,10 +13,10 @@ PASSWORD = 'S3cure-pass!'
 _isbn_counter = itertools.count(1)
 
 
-def make_user(username='alice_01', **extra):
+def make_user(username='alice_01', email=None, **extra):
     return User.objects.create_user(
         username=username,
-        email=f'{username}@example.com',
+        email=email or f'{username}@example.com',
         password=PASSWORD,
         **extra,
     )

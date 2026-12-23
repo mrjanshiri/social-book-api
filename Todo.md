@@ -194,7 +194,8 @@
 - [x] `apps/users`: `email` and `username` are read-only on `UserSerializer` (`/users/`).
   Nobody, including staff and superuser, changes an email there. A user changes only
   their own email on `/user_profile/`, and that write does not touch other accounts.
-- [x] Add `drf-spectacular` for API docs (schema at `/api/schema/`, Swagger UI at `/api/docs/`)- [x] Write basic tests for users + catalog + reviews + library
+- [x] Add `drf-spectacular` for API docs (schema at `/api/schema/`, Swagger UI at `/api/docs/`)
+- [x] Write basic tests for users + catalog + reviews + library
   users, library, reviews and catalog are done.
   (The old "do library first" note was written when all four apps were still stubs;
   users was written first anyway, and library came right after because it has the
